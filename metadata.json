@@ -1,0 +1,6 @@
+{
+  "name": "ASM Studio",
+  "description": "Plataforma IDE para programar, compilar y depurar Ensamblador multi-arquitectura con Hero UI, debugger de memoria en tiempo real y sincronización local.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
