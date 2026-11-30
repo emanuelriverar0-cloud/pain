@@ -68,6 +68,7 @@ import com.example.asm.model.VmState
 import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.IdeSettings
 import com.example.ui.components.ArchBadgePill
+import com.example.ui.components.BiosVideoDisplayCard
 import com.example.ui.components.HeroGlassCard
 import com.example.ui.components.RamUsageChartCard
 import com.example.ui.theme.HeroAmber
@@ -527,6 +528,15 @@ fun DebuggerScreen(
                             }
                         }
                     }
+                }
+            }
+
+            if (vmState.biosVideo.modeConfigured || !vmState.biosVideo.realModeActive) {
+                item {
+                    BiosVideoDisplayCard(
+                        biosVideo = vmState.biosVideo,
+                        isSpanish = isEs
+                    )
                 }
             }
 

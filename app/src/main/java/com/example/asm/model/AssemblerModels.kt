@@ -89,13 +89,26 @@ data class CpuFlags(
     val zero: Boolean = false,
     val negative: Boolean = false,
     val carry: Boolean = false,
-    val overflow: Boolean = false
+    val overflow: Boolean = false,
+    val direction: Boolean = false
 )
 
 data class MemoryWriteEvent(
     val address: Long,
     val size: Int,
     val cycle: Long
+)
+
+data class BiosVideoState(
+    val mode: Int = 0x03,
+    val modeConfigured: Boolean = false,
+    val realModeActive: Boolean = true,
+    val cursorRow: Int = 0,
+    val cursorCol: Int = 0,
+    val cursorVisible: Boolean = true,
+    val textRows: List<String> = emptyList(),
+    val pixels13h: Map<Int, Int> = emptyMap(),
+    val lastFunction: String? = null
 )
 
 data class VmState(
@@ -117,7 +130,18 @@ data class VmState(
     val changedRegisters: Set<String> = emptySet(),
     val lastMemoryWrites: List<MemoryWriteEvent> = emptyList(),
     val currentLine: Int? = null,
-    val callStack: List<String> = emptyList()
+    val callStack: List<String> = emptyList(),
+    val biosVideo: BiosVideoState = BiosVideoState(),
+    val cr0: Long = 0L,
+    val segmentRegisters: Map<String, Long> = mapOf(
+        "CS" to 0L,
+        "DS" to 0L,
+        "ES" to 0L,
+        "SS" to 0L
+    ),
+    val stdinQueue: String = "",
+    val awaitingInput: Boolean = false,
+    val inputPromptReason: String? = null
 ) {
     override fun equals(other: Any?): Boolean = this === other
     override fun hashCode(): Int = cycleCount.hashCode() + pc.hashCode()

@@ -29,6 +29,11 @@ val JetBrainsMonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold),
 )
 
+val PressStart2PFontFamily = FontFamily(
+    Font(R.font.press_start_2p, FontWeight.Normal),
+    Font(R.font.press_start_2p, FontWeight.Bold),
+)
+
 val AppTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = SpaceGroteskFontFamily,

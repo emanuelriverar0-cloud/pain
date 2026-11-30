@@ -449,6 +449,13 @@ fun SettingsScreen(
                         valueRange = 11f..20f
                     )
 
+                    SettingSwitchRow(
+                        title = if (isEs) "Zoom al pellizcar pantalla" else "Pinch-to-zoom screen",
+                        checked = settings.pinchToZoomEnabled,
+                        onCheckedChange = { v -> onUpdateSettings { it.copy(pinchToZoomEnabled = v) } },
+                        tag = "switch_pinch_to_zoom"
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -511,6 +518,18 @@ fun SettingsScreen(
                         checked = settings.showInlineHex,
                         onCheckedChange = { v -> onUpdateSettings { it.copy(showInlineHex = v) } },
                         tag = "switch_inline_hex"
+                    )
+                    SettingSwitchRow(
+                        title = if (isEs) "Autocompletado inteligente de código" else "Smart code autocomplete",
+                        checked = settings.autocompleteEnabled,
+                        onCheckedChange = { v -> onUpdateSettings { it.copy(autocompleteEnabled = v) } },
+                        tag = "switch_autocomplete"
+                    )
+                    SettingSwitchRow(
+                        title = if (isEs) "Auto-indentación al saltar de línea" else "Auto-indent on new line",
+                        checked = settings.autoIndent,
+                        onCheckedChange = { v -> onUpdateSettings { it.copy(autoIndent = v) } },
+                        tag = "switch_auto_indent"
                     )
                     SettingSwitchRow(
                         title = if (isEs) "Barra rápida de atajos y registros" else "Quick shortcuts & register bar",

@@ -100,34 +100,49 @@ enum class SyntaxTheme(
 object AsmSyntaxHighlighter {
 
     private val commonOpcodes = setOf(
-        "MOV", "MOVZ", "ADD", "ADDI", "SUB", "MUL", "IMUL", "UDIV", "INC", "DEC",
-        "AND", "ANDI", "OR", "ORI", "ORR", "XOR", "XORI", "EOR", "NOT", "SHL", "SHR",
-        "LSL", "LSR", "SLL", "SLLI", "SRL", "SRLI", "SLT", "SLTI", "CMP", "TEST",
-        "JMP", "JE", "JZ", "JNE", "JNZ", "JL", "JG", "JLE", "JGE", "PUSH", "POP",
-        "CALL", "RET", "LEA", "NOP", "SYSCALL", "INT", "HLT",
-        "B", "B.EQ", "B.NE", "B.LT", "B.GT", "B.LE", "B.GE", "BL", "LDR", "STR",
-        "LDRB", "STRB", "ADR", "SVC",
-        "LI", "LA", "MV", "J", "JAL", "JALR", "BEQ", "BNE", "BLT", "BGE", "LW", "SW", "LB", "SB", "ECALL", "EBREAK",
-        "LDA", "LDX", "LDY", "STA", "STX", "STY", "TAX", "TXA", "TAY", "TYA",
+        "MOV", "MOVZ", "MOVK", "MOVN", "MVN", "MOVZX", "MOVSX", "MOVSXD", "XCHG",
+        "ADD", "ADDS", "ADDI", "SUB", "SUBS", "SUBI", "MUL", "IMUL", "DIV", "DIVU", "IDIV", "UDIV", "SDIV", "REM", "REMU",
+        "INC", "DEC", "NEG", "NEGS", "AND", "ANDI", "OR", "ORI", "ORR", "XOR", "XORI", "EOR", "NOT",
+        "SHL", "SAL", "SHR", "SAR", "LSL", "LSR", "ASR", "ROL", "ROR", "SLL", "SLLI", "SRL", "SRLI", "SRA", "SRAI",
+        "SLT", "SLTI", "SLTU", "SLTIU", "SEQZ", "SNEZ", "CMP", "CMN", "TEST", "TST", "BIT",
+        "JMP", "JE", "JZ", "JNE", "JNZ", "JL", "JNGE", "JG", "JNLE", "JLE", "JNG", "JGE", "JNL",
+        "JA", "JNBE", "JAE", "JNB", "JNC", "JB", "JNAE", "JC", "JBE", "JNA", "JS", "JNS", "JO", "JNO",
+        "LOOP", "LOOPE", "LOOPZ", "LOOPNE", "LOOPNZ",
+        "PUSH", "POP", "CALL", "RET", "LEAVE", "ENTER", "CDQ", "CQO", "LEA", "NOP", "SYSCALL", "INT", "HLT", "CLD", "STD", "BSWAP",
+        "B", "B.EQ", "B.NE", "B.LT", "B.GT", "B.LE", "B.GE", "B.HS", "B.CS", "B.LO", "B.CC", "B.HI", "B.LS",
+        "CBZ", "CBNZ", "BL", "BLR", "BR", "LDR", "STR", "LDRB", "STRB", "LDRH", "STRH", "LDRSW", "LDUR", "STUR", "STP", "LDP",
+        "ADR", "ADRP", "SVC", "SXTW", "UXTW",
+        "LI", "LA", "MV", "LUI", "AUIPC", "J", "JR", "JAL", "JALR",
+        "BEQ", "BNE", "BLT", "BGE", "BGT", "BLE", "BLTU", "BGEU", "BGTU", "BEQZ", "BNEZ", "BLEZ", "BGEZ", "BLTZ", "BGTZ",
+        "LD", "SD", "LW", "LWU", "SW", "LH", "LHU", "SH", "LB", "LBU", "SB", "ECALL", "EBREAK",
+        "LDA", "LDX", "LDY", "STA", "STX", "STY", "TAX", "TXA", "TAY", "TYA", "TXS", "TSX",
         "ADC", "SBC", "INX", "INY", "DEX", "DEY", "ORA", "ASL", "CPX", "CPY",
-        "JSR", "RTS", "BCC", "BCS", "BMI", "BPL", "PHA", "PLA", "CLC", "SEC", "BRK"
+        "JSR", "RTS", "RTI", "BCC", "BCS", "BMI", "BPL", "BVC", "BVS", "PHA", "PLA", "CLC", "SEC", "SED", "CLI", "SEI", "BRK"
     )
 
     private val directives = setOf(
-        "SECTION", "GLOBAL", "GLOBL", ".TEXT", ".DATA", ".GLOBAL", ".GLOBL",
-        ".ASCIZ", ".ASCII", ".STRING", ".WORD", ".QUAD", ".BYTE", ".ORG",
-        "DB", "DW", "DD", "DQ", "EQU", ".TEXT", ".BSS"
+        "SECTION", ".SECTION", "SEGMENT", "GLOBAL", "GLOBL", "EXTERN", ".EXTERN",
+        ".TEXT", ".DATA", ".RODATA", ".BSS", ".CODE", ".GLOBAL", ".GLOBL",
+        ".ASCIZ", ".ASCII", ".STRING", ".WORD", ".HWORD", ".INT", ".LONG", ".DWORD", ".QUAD", ".BYTE", ".ORG", "ORG",
+        ".EQU", ".SET", ".SPACE", ".ZERO", ".SKIP", ".ALIGN", ".BALIGN", ".P2ALIGN", "ALIGN",
+        "DB", "DW", "DD", "DQ", "RESB", "RESW", "RESD", "RESQ", "EQU", "BITS", "DEFAULT", "REL",
+        "BYTE", "WORD", "DWORD", "QWORD", "PTR"
     )
 
     private val allRegisters = setOf(
         "RAX", "RBX", "RCX", "RDX", "RSI", "RDI", "RBP", "RSP",
         "R8", "R9", "R10", "R11", "R12", "R13", "R14", "R15", "RIP",
         "EAX", "EBX", "ECX", "EDX", "ESI", "EDI", "EBP", "ESP",
-        "AL", "BL", "CL", "DL",
+        "R8D", "R9D", "R10D", "R11D", "R12D", "R13D", "R14D", "R15D",
+        "AX", "BX", "CX", "DX", "SI", "DI", "BP", "SP",
+        "AL", "BL", "CL", "DL", "AH", "BH", "CH", "DH", "SIL", "DIL", "BPL", "SPL",
         "X0", "X1", "X2", "X3", "X4", "X5", "X6", "X7", "X8", "X9", "X10", "X11", "X12", "X13", "X14", "X15",
-        "SP", "LR", "PC", "XZR", "W0", "W1", "W2", "W3", "W8",
+        "X16", "X17", "X18", "X19", "X20", "X21", "X22", "X23", "X24", "X25", "X26", "X27", "X28", "X29", "X30", "X31",
+        "W0", "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12", "W13", "W14", "W15",
+        "LR", "PC", "XZR", "WZR", "WSP", "FP",
         "ZERO", "RA", "GP", "TP", "T0", "T1", "T2", "T3", "T4", "T5", "T6",
-        "S0", "S1", "S2", "S3", "A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7",
+        "S0", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10", "S11",
+        "A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7",
         "A", "X", "Y"
     )
 

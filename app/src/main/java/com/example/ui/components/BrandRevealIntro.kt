@@ -1,470 +1,404 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.ui.theme.HeroCyan
-import com.example.ui.theme.HeroObsidian
-import com.example.ui.theme.HeroTextMuted
-import com.example.ui.theme.HeroTextPrimary
-import com.example.ui.theme.JetBrainsMonoFontFamily
-import com.example.ui.theme.SpaceGroteskFontFamily
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+private data class PixelParticleSpec(
+    val letterIndex: Int,
+    val gridX: Int,
+    val gridY: Int,
+    val scatterOffsetX: Float,
+    val scatterOffsetY: Float,
+    val startDelayRatio: Float,
+    val initialColor: Color
+)
+
+private val PixelPalette32Bit = listOf(
+    Color(0xFF00E5FF), // Electric cyan
+    Color(0xFF38BDF8), // Sky blue
+    Color(0xFF3B82F6), // Cobalt
+    Color(0xFF818CF8), // Indigo
+    Color(0xFFC084FC), // Violet
+    Color(0xFFF472B6), // Pink magenta
+    Color(0xFF34D399), // Mint emerald
+    Color(0xFFFBBF24)  // Gold amber
+)
+
+private val PixelGlyphs: Map<Char, List<String>> = mapOf(
+    'A' to listOf(
+        "01110",
+        "10001",
+        "10001",
+        "11111",
+        "10001",
+        "10001",
+        "10001"
+    ),
+    'S' to listOf(
+        "01111",
+        "10000",
+        "10000",
+        "01110",
+        "00001",
+        "00001",
+        "11110"
+    ),
+    'M' to listOf(
+        "10001",
+        "11011",
+        "10101",
+        "10101",
+        "10001",
+        "10001",
+        "10001"
+    ),
+    ' ' to listOf(
+        "000",
+        "000",
+        "000",
+        "000",
+        "000",
+        "000",
+        "000"
+    ),
+    't' to listOf(
+        "0100",
+        "0100",
+        "1111",
+        "0100",
+        "0100",
+        "0101",
+        "0010"
+    ),
+    'u' to listOf(
+        "00000",
+        "00000",
+        "10001",
+        "10001",
+        "10001",
+        "10011",
+        "01101"
+    ),
+    'd' to listOf(
+        "00001",
+        "00001",
+        "01101",
+        "10011",
+        "10001",
+        "10001",
+        "01111"
+    ),
+    'i' to listOf(
+        "010",
+        "000",
+        "110",
+        "010",
+        "010",
+        "010",
+        "111"
+    ),
+    'o' to listOf(
+        "00000",
+        "00000",
+        "01110",
+        "10001",
+        "10001",
+        "10001",
+        "01110"
+    )
+)
+
+private fun buildBrandParticles(brand: String = "ASM Studio"): Pair<Int, List<PixelParticleSpec>> {
+    val particles = mutableListOf<PixelParticleSpec>()
+    var cursorX = 0
+    var activeLetterIdx = 0
+
+    brand.forEachIndexed { charIndex, ch ->
+        val glyph = PixelGlyphs[ch] ?: PixelGlyphs[' ']!!
+        val glyphWidth = glyph.firstOrNull()?.length ?: 3
+        if (ch != ' ') {
+            val letterStart = activeLetterIdx * 0.095f
+            glyph.forEachIndexed { rowIdx, row ->
+                row.forEachIndexed { colIdx, bit ->
+                    if (bit == '1') {
+                        val seed = (charIndex * 31 + rowIdx * 17 + colIdx * 13)
+                        val angle = ((seed * 53) % 360) * (PI / 180.0)
+                        val radius = 14f + ((seed * 19) % 20).toFloat()
+                        val rowMicroStagger = (rowIdx.toFloat() / 7f) * 0.025f
+                        particles += PixelParticleSpec(
+                            letterIndex = activeLetterIdx,
+                            gridX = cursorX + colIdx,
+                            gridY = rowIdx,
+                            scatterOffsetX = (cos(angle) * radius).toFloat(),
+                            scatterOffsetY = (sin(angle) * radius * 0.8f).toFloat(),
+                            startDelayRatio = letterStart + rowMicroStagger,
+                            initialColor = PixelPalette32Bit[(seed.coerceAtLeast(0)) % PixelPalette32Bit.size]
+                        )
+                    }
+                }
+            }
+            activeLetterIdx++
+        }
+        cursorX += glyphWidth + if (ch == ' ') 0 else 1
+    }
+    val totalCols = (cursorX - 1).coerceAtLeast(1)
+    return totalCols to particles
+}
 
 @Composable
 fun BrandRevealIntro(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val appTitle = "ASM Studio"
-    val snakeProgress = remember { Animatable(0f) }
-    val letterProgress = remember { Animatable(0f) }
-    val spiderProgress = remember { Animatable(0f) }
+    val timeline = remember { Animatable(0f) }
+    val tiltSweep = remember { Animatable(0f) }
     val exitAlpha = remember { Animatable(1f) }
-
-    var oLetterRectInText by remember { mutableStateOf<Rect?>(null) }
-    var textTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
-    var boxTopLeftInRoot by remember { mutableStateOf(Offset.Zero) }
+    val (totalCols, particles) = remember { buildBrandParticles("ASM Studio") }
+    val density = LocalDensity.current.density
 
     LaunchedEffect(Unit) {
-        // 1. Curved snake lines slithering from the 4 window walls toward the center
-        val snakeJob = launch {
-            snakeProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 1500, easing = FastOutSlowInEasing)
-            )
-        }
-        delay(520)
-        // 2. Letter-by-letter reveal of "ASM Studio"
-        val letterJob = launch {
-            letterProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 1100, easing = LinearEasing)
-            )
-        }
-        letterJob.join()
-        snakeJob.join()
-
-        // 3. Minimalist spider emerges out of the 'o' in "Studio"
-        spiderProgress.animateTo(
+        // 3D tilt follows the step-by-step left-to-right assembly and settles level
+        tiltSweep.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 950, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 3050, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
         )
-        delay(550)
+    }
 
-        // 4. Smooth fade out into the editor
+    LaunchedEffect(Unit) {
+        timeline.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 2700, easing = LinearEasing)
+        )
+        delay(650)
         exitAlpha.animateTo(
             targetValue = 0f,
-            animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
         )
         onFinished()
     }
 
+    val p = timeline.value
+    val tiltP = tiltSweep.value
+    // Smooth 3D tilt curve: tilts left-to-right as letters form step by step, then levels flat
+    val tiltWave = sin(tiltP * PI).toFloat()
+    val rotY = (-14f * (1f - tiltP)) + (8f * tiltWave * cos(tiltP * PI).toFloat())
+    val rotX = (9f * (1f - tiltP)) - (4f * tiltWave)
+    val rotZ = -1.6f * (1f - tiltP)
+    val cardScale = 0.93f + 0.07f * FastOutSlowInEasing.transform((tiltP * 1.4f).coerceIn(0f, 1f))
+
+    val glassShape = RoundedCornerShape(24.dp)
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onGloballyPositioned { boxTopLeftInRoot = it.positionInRoot() }
             .graphicsLayer { alpha = exitAlpha.value }
-            .background(HeroObsidian)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF0B2247),
+                        Color(0xFF061126),
+                        Color(0xFF02040A)
+                    )
+                )
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onFinished
             )
+            .semantics { contentDescription = "ASM Studio" }
             .testTag("brand_reveal_intro"),
         contentAlignment = Alignment.Center
     ) {
-        // Canvas layer: Snake paths from window walls + Minimalist center logo + Spider emerging from 'o'
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    // Capture root-relative offset cleanly via DrawScope size
-                }
-        ) {
-            val w = size.width
-            val h = size.height
-            val cx = w / 2f
-            val cy = h / 2f
+        // Ambient deep-blue glow pools behind the glassmorphic card so frost refraction stands out
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.5f
+            val orbShift = (tiltP - 0.5f) * size.width * 0.08f
 
-            drawSnakeWallLines(
-                w = w,
-                h = h,
-                cx = cx,
-                cy = cy,
-                progress = snakeProgress.value
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x551D4ED8), Color.Transparent),
+                    center = Offset(cx - size.minDimension * 0.24f + orbShift, cy - size.minDimension * 0.12f),
+                    radius = size.minDimension * 0.42f
+                ),
+                radius = size.minDimension * 0.42f,
+                center = Offset(cx - size.minDimension * 0.24f + orbShift, cy - size.minDimension * 0.12f)
             )
-
-            // Center minimalist emblem ring formed as snakes converge
-            val ringProgress = ((snakeProgress.value - 0.55f) / 0.45f).coerceIn(0f, 1f)
-            if (ringProgress > 0f) {
-                val radius = (minOf(w, h) * 0.20f).coerceIn(72f, 130f)
-                drawArc(
-                    color = HeroCyan.copy(alpha = 0.28f * ringProgress),
-                    startAngle = -90f,
-                    sweepAngle = 360f * ringProgress,
-                    useCenter = false,
-                    topLeft = Offset(cx - radius, cy - radius - 14f),
-                    size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
-                    style = Stroke(width = 2.2f, cap = StrokeCap.Round)
-                )
-            }
-
-            // Spider emerging directly from the 'o' of "Studio"
-            val sp = spiderProgress.value
-            if (sp > 0f) {
-                val oRect = oLetterRectInText
-                val origin = if (oRect != null) {
-                    Offset(
-                        x = cx + (oRect.center.x - (textWidthEstimate(oRect) / 2f)),
-                        y = cy - 4f
-                    )
-                } else {
-                    Offset(cx + 88f, cy - 4f)
-                }
-                val exactOrigin = if (oRect != null && textTopLeftInRoot != Offset.Zero) {
-                    Offset(
-                        x = (textTopLeftInRoot.x - boxTopLeftInRoot.x) + oRect.center.x,
-                        y = (textTopLeftInRoot.y - boxTopLeftInRoot.y) + oRect.center.y
-                    )
-                } else {
-                    origin
-                }
-                drawMinimalistSpider(origin = exactOrigin, progress = sp)
-            }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x440EA5E9), Color.Transparent),
+                    center = Offset(cx + size.minDimension * 0.26f - orbShift, cy + size.minDimension * 0.12f),
+                    radius = size.minDimension * 0.38f
+                ),
+                radius = size.minDimension * 0.38f,
+                center = Offset(cx + size.minDimension * 0.26f - orbShift, cy + size.minDimension * 0.12f)
+            )
         }
 
-        // Center Typography: Letter-by-letter "ASM Studio"
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 24.dp)
+        // Single clean tilted glassmorphism container showing only "ASM Studio"
+        BoxWithConstraints(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .height(148.dp)
+                .graphicsLayer {
+                    cameraDistance = 14f * density
+                    rotationX = rotX
+                    rotationY = rotY
+                    rotationZ = rotZ
+                    scaleX = cardScale
+                    scaleY = cardScale
+                    alpha = (p * 10f).coerceIn(0f, 1f)
+                }
+                .clip(glassShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x28FFFFFF),
+                            Color(0x1438BDF8),
+                            Color(0x1E0A1933)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.25.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x70E0F2FE),
+                            Color(0x2260A5FA),
+                            Color(0x4593C5FD)
+                        )
+                    ),
+                    shape = glassShape
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Box {
-                // Hidden full string to lock exact centered layout & capture exact 'o' bounding box
-                Text(
-                    text = appTitle,
-                    fontFamily = SpaceGroteskFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 34.sp,
-                    letterSpacing = 1.sp,
-                    color = Color.Transparent,
-                    onTextLayout = { layoutResult ->
-                        val lastIdx = appTitle.lastIndex
-                        if (lastIdx >= 0) {
-                            oLetterRectInText = layoutResult.getBoundingBox(lastIdx)
-                        }
-                    },
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        textTopLeftInRoot = coords.positionInRoot()
-                    }
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                // Specular diagonal glass sheen sweeping across the frosted surface
+                val sheenX = size.width * (-0.3f + tiltP * 1.6f)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0x1CFFFFFF),
+                            Color.Transparent
+                        ),
+                        start = Offset(sheenX - size.width * 0.25f, 0f),
+                        end = Offset(sheenX + size.width * 0.25f, size.height)
+                    ),
+                    size = size
                 )
 
-                // Visible letter-by-letter animated characters overlaid identically
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val totalChars = appTitle.length
-                    appTitle.forEachIndexed { index, ch ->
-                        val startFrac = (index.toFloat() / totalChars) * 0.72f
-                        val charAlpha = ((letterProgress.value - startFrac) / 0.24f).coerceIn(0f, 1f)
-                        val slideY = (1f - charAlpha) * 14f
-                        val scale = 0.86f + 0.14f * charAlpha
+                // Top glass inner rim highlight
+                drawRoundRect(
+                    color = Color(0x28FFFFFF),
+                    topLeft = Offset(2f, 2f),
+                    size = Size(size.width - 4f, 2f),
+                    cornerRadius = CornerRadius(4f, 4f)
+                )
 
-                        Text(
-                            text = ch.toString(),
-                            fontFamily = SpaceGroteskFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 34.sp,
-                            letterSpacing = 1.sp,
-                            color = HeroTextPrimary,
-                            modifier = Modifier.graphicsLayer {
-                                alpha = charAlpha
-                                translationY = slideY
-                                scaleX = scale
-                                scaleY = scale
-                            }
+                val totalRows = 7
+                val usableW = size.width * 0.82f
+                val usableH = size.height * 0.44f
+                val pixelSize = minOf(usableW / totalCols.toFloat(), usableH / totalRows.toFloat())
+                val gridW = pixelSize * totalCols
+                val gridH = pixelSize * totalRows
+                val originX = (size.width - gridW) * 0.5f
+                val originY = (size.height - gridH) * 0.5f
+                val blockSize = pixelSize * 0.90f
+
+                for (particle in particles) {
+                    val letterWindow = 0.21f
+                    val rawT = ((p - particle.startDelayRatio) / letterWindow).coerceIn(0f, 1f)
+                    if (rawT <= 0.005f) continue
+
+                    // Sub-phase 1 (0..0.72): multi-color 32-bit particles assemble that letter's pixel grid
+                    val convergeT = (rawT / 0.72f).coerceIn(0f, 1f)
+                    val moveT = FastOutSlowInEasing.transform(convergeT)
+                    val particleAlpha = (convergeT * 3.5f).coerceIn(0f, 1f)
+
+                    val targetX = originX + particle.gridX * pixelSize
+                    val targetY = originY + particle.gridY * pixelSize
+                    val currentX = targetX + particle.scatterOffsetX * pixelSize * 0.36f * (1f - moveT)
+                    val currentY = targetY + particle.scatterOffsetY * pixelSize * 0.36f * (1f - moveT)
+
+                    // Sub-phase 2 (0.72..1.0): once that letter has formed, turn its pixels crisp white
+                    val whiteBlend = ((rawT - 0.72f) / 0.28f).coerceIn(0f, 1f)
+                    val fillColor = lerp(particle.initialColor, Color.White, whiteBlend)
+                        .copy(alpha = particleAlpha)
+
+                    // Soft halo while converging or locking white
+                    if (whiteBlend > 0.1f) {
+                        drawRect(
+                            color = Color.White.copy(alpha = 0.14f * whiteBlend * particleAlpha),
+                            topLeft = Offset(currentX - pixelSize * 0.12f, currentY - pixelSize * 0.12f),
+                            size = Size(blockSize + pixelSize * 0.24f, blockSize + pixelSize * 0.24f),
+                            style = Fill
+                        )
+                    }
+
+                    // Crisp 32-bit pixel block
+                    val animatedSize = blockSize * (0.65f + 0.35f * moveT)
+                    val offsetPad = (blockSize - animatedSize) * 0.5f
+                    drawRect(
+                        color = fillColor,
+                        topLeft = Offset(currentX + offsetPad, currentY + offsetPad),
+                        size = Size(animatedSize, animatedSize),
+                        style = Fill
+                    )
+
+                    // Subtle 32-bit pixel bevel highlight on top edge of each block
+                    if (whiteBlend > 0.5f) {
+                        drawRect(
+                            color = Color(0xFFE2E8F0).copy(alpha = 0.45f * particleAlpha),
+                            topLeft = Offset(currentX + offsetPad, currentY + offsetPad + animatedSize * 0.78f),
+                            size = Size(animatedSize, animatedSize * 0.22f),
+                            style = Fill
                         )
                     }
                 }
             }
-
-            Spacer(Modifier.height(44.dp))
-
-            val subAlpha = ((letterProgress.value - 0.65f) / 0.35f).coerceIn(0f, 1f)
-            Text(
-                text = "ASSEMBLY IDE · MULTI-ARCH",
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 11.sp,
-                letterSpacing = 2.5.sp,
-                color = HeroTextMuted,
-                modifier = Modifier.graphicsLayer { alpha = subAlpha }
-            )
-        }
-
-        // Subtle skip hint at bottom
-        Text(
-            text = "Toca para continuar",
-            style = MaterialTheme.typography.labelSmall,
-            color = HeroTextMuted.copy(alpha = 0.5f),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 32.dp)
-        )
-    }
-}
-
-private fun textWidthEstimate(rect: Rect): Float = rect.width
-
-private fun DrawScope.drawSnakeWallLines(
-    w: Float,
-    h: Float,
-    cx: Float,
-    cy: Float,
-    progress: Float
-) {
-    val targetCenter = Offset(cx, cy - 14f)
-    val snakeSpecs = listOf(
-        // Left wall upper snake
-        SnakeSpec(
-            start = Offset(0f, h * 0.24f),
-            ctrl1 = Offset(w * 0.22f, h * 0.14f),
-            ctrl2 = Offset(w * 0.34f, h * 0.48f),
-            end = Offset(targetCenter.x - 95f, targetCenter.y),
-            color = HeroCyan.copy(alpha = 0.78f),
-            strokeWidth = 2.6f
-        ),
-        // Left wall lower snake
-        SnakeSpec(
-            start = Offset(0f, h * 0.74f),
-            ctrl1 = Offset(w * 0.18f, h * 0.84f),
-            ctrl2 = Offset(w * 0.36f, h * 0.56f),
-            end = Offset(targetCenter.x - 55f, targetCenter.y + 18f),
-            color = HeroTextPrimary.copy(alpha = 0.42f),
-            strokeWidth = 1.8f
-        ),
-        // Right wall upper snake
-        SnakeSpec(
-            start = Offset(w, h * 0.26f),
-            ctrl1 = Offset(w * 0.78f, h * 0.16f),
-            ctrl2 = Offset(w * 0.66f, h * 0.46f),
-            end = Offset(targetCenter.x + 95f, targetCenter.y),
-            color = HeroCyan.copy(alpha = 0.78f),
-            strokeWidth = 2.6f
-        ),
-        // Right wall lower snake
-        SnakeSpec(
-            start = Offset(w, h * 0.76f),
-            ctrl1 = Offset(w * 0.82f, h * 0.85f),
-            ctrl2 = Offset(w * 0.64f, h * 0.54f),
-            end = Offset(targetCenter.x + 55f, targetCenter.y + 18f),
-            color = HeroTextPrimary.copy(alpha = 0.42f),
-            strokeWidth = 1.8f
-        ),
-        // Top wall snake
-        SnakeSpec(
-            start = Offset(w * 0.50f, 0f),
-            ctrl1 = Offset(w * 0.32f, h * 0.18f),
-            ctrl2 = Offset(w * 0.68f, h * 0.30f),
-            end = Offset(targetCenter.x, targetCenter.y - 46f),
-            color = HeroTextPrimary.copy(alpha = 0.55f),
-            strokeWidth = 2.0f
-        ),
-        // Bottom wall snake
-        SnakeSpec(
-            start = Offset(w * 0.50f, h),
-            ctrl1 = Offset(w * 0.68f, h * 0.82f),
-            ctrl2 = Offset(w * 0.34f, h * 0.68f),
-            end = Offset(targetCenter.x, targetCenter.y + 52f),
-            color = HeroTextPrimary.copy(alpha = 0.55f),
-            strokeWidth = 2.0f
-        )
-    )
-
-    val pathMeasure = PathMeasure()
-    val fullPath = Path()
-    val segmentPath = Path()
-
-    snakeSpecs.forEachIndexed { idx, spec ->
-        fullPath.reset()
-        fullPath.moveTo(spec.start.x, spec.start.y)
-        fullPath.cubicTo(
-            spec.ctrl1.x, spec.ctrl1.y,
-            spec.ctrl2.x, spec.ctrl2.y,
-            spec.end.x, spec.end.y
-        )
-        pathMeasure.setPath(fullPath, false)
-        val totalLen = pathMeasure.length
-        if (totalLen <= 1f) return@forEachIndexed
-
-        // Snake head advances from wall (0) to center (1); tail trails behind, then settles
-        val headT = (progress * 1.15f - idx * 0.03f).coerceIn(0f, 1f)
-        val tailT = ((progress - 0.18f) * 0.92f).coerceIn(0f, 0.72f).coerceAtMost(headT)
-
-        segmentPath.reset()
-        val startDist = tailT * totalLen
-        val endDist = headT * totalLen
-        if (endDist > startDist) {
-            pathMeasure.getSegment(startDist, endDist, segmentPath, true)
-            val fadeAlpha = (1f - ((progress - 0.85f) / 0.15f).coerceIn(0f, 0.45f))
-            drawPath(
-                path = segmentPath,
-                color = spec.color.copy(alpha = spec.color.alpha * fadeAlpha),
-                style = Stroke(width = spec.strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-
-            // Draw tiny glowing snake head dot while moving
-            if (headT in 0.02f..0.98f) {
-                val headPos = pathMeasure.getPosition(endDist)
-                drawCircle(
-                    color = HeroTextPrimary.copy(alpha = 0.9f),
-                    radius = spec.strokeWidth * 1.35f,
-                    center = headPos
-                )
-            }
         }
     }
 }
-
-private fun DrawScope.drawMinimalistSpider(
-    origin: Offset,
-    progress: Float
-) {
-    // Spider emerges from the 'o' of Studio, drops down slightly on a thin silk thread
-    val dropDist = 34f * progress
-    val spiderCenter = Offset(origin.x, origin.y + dropDist)
-    val lineColor = HeroTextPrimary.copy(alpha = (progress * 1.4f).coerceIn(0f, 0.95f))
-    val accentColor = HeroCyan.copy(alpha = (progress * 1.4f).coerceIn(0f, 0.95f))
-
-    // Silk thread from inside the 'o'
-    drawLine(
-        color = HeroTextMuted.copy(alpha = 0.7f * progress),
-        start = origin,
-        end = spiderCenter,
-        strokeWidth = 1.4f,
-        cap = StrokeCap.Round
-    )
-
-    val bodyScale = (0.35f + 0.65f * progress).coerceIn(0.35f, 1f)
-
-    // Minimalist abdomen & head
-    drawCircle(
-        color = HeroObsidian,
-        radius = 6.5f * bodyScale,
-        center = Offset(spiderCenter.x, spiderCenter.y - 3.5f * bodyScale)
-    )
-    drawCircle(
-        color = lineColor,
-        radius = 6.5f * bodyScale,
-        center = Offset(spiderCenter.x, spiderCenter.y - 3.5f * bodyScale),
-        style = Stroke(width = 1.8f)
-    )
-    drawCircle(
-        color = accentColor,
-        radius = 4.0f * bodyScale,
-        center = Offset(spiderCenter.x, spiderCenter.y + 4.5f * bodyScale)
-    )
-
-    // 8 articulated minimalist spider legs unfurling cleanly (4 left, 4 right)
-    val legAngles = listOf(-42f, -15f, 16f, 45f)
-    val legUnfurl = ((progress - 0.15f) / 0.85f).coerceIn(0f, 1f)
-    val wiggle = sin(progress * PI.toFloat() * 4f) * 2.5f * (1f - progress)
-
-    legAngles.forEachIndexed { i, baseDeg ->
-        val rad = Math.toRadians((baseDeg + wiggle * (if (i % 2 == 0) 1f else -1f)).toDouble())
-        val len1 = (11f + i * 1.4f) * legUnfurl
-        val len2 = (10f + i * 1.1f) * legUnfurl
-
-        // Right leg
-        val rKnee = Offset(
-            spiderCenter.x + (cos(rad) * len1).toFloat(),
-            spiderCenter.y + (sin(rad) * len1).toFloat() - 3f
-        )
-        val rFoot = Offset(
-            rKnee.x + (cos(rad + 0.55) * len2).toFloat(),
-            rKnee.y + (sin(rad + 0.75) * len2).toFloat() + 4f
-        )
-        val rightLeg = Path().apply {
-            moveTo(spiderCenter.x + 2f, spiderCenter.y)
-            lineTo(rKnee.x, rKnee.y)
-            lineTo(rFoot.x, rFoot.y)
-        }
-        drawPath(
-            path = rightLeg,
-            color = lineColor,
-            style = Stroke(width = 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        // Left leg (mirrored)
-        val lKnee = Offset(
-            spiderCenter.x - (cos(rad) * len1).toFloat(),
-            spiderCenter.y + (sin(rad) * len1).toFloat() - 3f
-        )
-        val lFoot = Offset(
-            lKnee.x - (cos(rad + 0.55) * len2).toFloat(),
-            lKnee.y + (sin(rad + 0.75) * len2).toFloat() + 4f
-        )
-        val leftLeg = Path().apply {
-            moveTo(spiderCenter.x - 2f, spiderCenter.y)
-            lineTo(lKnee.x, lKnee.y)
-            lineTo(lFoot.x, lFoot.y)
-        }
-        drawPath(
-            path = leftLeg,
-            color = lineColor,
-            style = Stroke(width = 1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
-}
-
-private data class SnakeSpec(
-    val start: Offset,
-    val ctrl1: Offset,
-    val ctrl2: Offset,
-    val end: Offset,
-    val color: Color,
-    val strokeWidth: Float
-)

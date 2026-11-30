@@ -24,6 +24,7 @@ object IsaKnowledgeBase {
         InstructionSpec("CALL", "CALL label", "Subrutina", "Guarda dirección de retorno en pila y salta a label.", "Pushes return address and jumps to label.", "Ninguna", "call calc_sum", setOf(CpuArchitecture.X86_64)),
         InstructionSpec("RET", "RET", "Subrutina", "Retorna de una subrutina al llamador.", "Returns from subroutine to caller.", "Ninguna", "ret", setOf(CpuArchitecture.X86_64, CpuArchitecture.ARM64, CpuArchitecture.RISCV64)),
         InstructionSpec("SYSCALL", "SYSCALL", "Sistema", "Invoca llamada al sistema (RAX=1 write, 10 print_int, 60 exit).", "Invokes OS syscall (RAX=1 write, 10 print_int, 60 exit).", "Ninguna", "syscall", setOf(CpuArchitecture.X86_64)),
+        InstructionSpec("INT", "INT 10h | 21h | 0x80", "BIOS / Sistema", "Interrupción software: 10h Video BIOS (AH=00h modo, 02h cursor, 0Eh teletype, 0Ch pixel), 21h DOS.", "Software interrupt: 10h BIOS Video (AH=00h mode, 02h cursor, 0Eh teletype, 0Ch pixel), 21h DOS.", "Ninguna", "int 10h", setOf(CpuArchitecture.X86_64)),
 
         // ARM64
         InstructionSpec("LDR", "LDR Xt, [Xn, #off]", "Memoria", "Carga una palabra desde memoria hacia el registro Xt.", "Loads value from memory address into Xt.", "Ninguna", "ldr x1, [x0, #0]", setOf(CpuArchitecture.ARM64)),
@@ -293,4 +294,58 @@ object IsaKnowledgeBase {
                 brk
         """.trimIndent()
     }
+
+    fun biosVideoTextTemplate(): String = """
+        ; BIOS int 10h — Modo Texto 03h (80x25 Color) en Modo Real
+        BITS 16
+        section .data
+            saludo db "BIOS int 10h OK!", 0
+
+        section .text
+        global _start
+        _start:
+            mov ah, 00h         ; AH=00h: establecer modo de video
+            mov al, 03h         ; AL=03h: texto 80x25 a color
+            int 10h
+
+            mov ah, 02h         ; AH=02h: posicionar cursor
+            mov dh, 2           ; fila 2
+            mov dl, 4           ; columna 4
+            int 10h
+
+            lea rsi, [saludo]
+            mov ah, 0Eh         ; AH=0Eh: teletype BIOS
+        print_loop:
+            mov al, byte ptr [rsi]
+            cmp al, 0
+            je done
+            int 10h
+            inc rsi
+            jmp print_loop
+        done:
+            hlt
+    """.trimIndent()
+
+    fun biosVideo13hTemplate(): String = """
+        ; BIOS int 10h — Modo Gráfico 13h (320x200, 256 colores)
+        BITS 16
+        section .text
+        global _start
+        _start:
+            mov ah, 00h         ; AH=00h: establecer modo de video
+            mov al, 13h         ; AL=13h: gráfico 320x200 256 colores
+            int 10h
+
+            mov rcx, 20         ; X inicial
+            mov rdx, 40         ; Y inicial
+            mov ah, 0Ch         ; AH=0Ch: pintar pixel VGA
+            mov al, 11          ; color cyan VGA
+        draw_diag:
+            int 10h
+            inc rcx
+            inc rdx
+            cmp rcx, 180
+            jl draw_diag
+            hlt
+    """.trimIndent()
 }

@@ -225,8 +225,14 @@ class LocalSyncManager(private val context: Context) {
             filename
         )?.also { existingDocs[filename] = it } ?: error("No se pudo crear $filename")
 
-        context.contentResolver.openOutputStream(targetUri, "wt")?.use { os ->
+        val stream = try {
+            context.contentResolver.openOutputStream(targetUri, "wt")
+        } catch (_: Exception) {
+            null
+        } ?: context.contentResolver.openOutputStream(targetUri)
+        stream?.use { os ->
             os.write(content.toByteArray(Charsets.UTF_8))
+            os.flush()
         } ?: error("No se pudo escribir $filename")
     }
 

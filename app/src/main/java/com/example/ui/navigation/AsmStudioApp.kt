@@ -64,6 +64,7 @@ import com.example.data.local.AsmProjectEntity
 import com.example.data.preferences.AppLanguage
 import com.example.ui.components.BrandRevealIntro
 import com.example.ui.components.PerformanceHud
+import com.example.ui.screens.CompileOutputScreen
 import com.example.ui.screens.DebuggerScreen
 import com.example.ui.screens.EditorScreen
 import com.example.ui.screens.SettingsScreen
@@ -74,6 +75,7 @@ object AsmRoutes {
     const val EDITOR = "editor"
     const val DEBUGGER = "debugger"
     const val SETTINGS = "settings"
+    const val COMPILE_OUTPUT = "compile_output"
 }
 
 private data class NavDestination(
@@ -100,6 +102,7 @@ fun AsmStudioApp(viewModel: AsmStudioViewModel) {
     val editorValue by viewModel.editorValue.collectAsStateWithLifecycle()
     val breakpoints by viewModel.breakpoints.collectAsStateWithLifecycle()
     val compiledProgram by viewModel.compiledProgram.collectAsStateWithLifecycle()
+    val detectedDialect by viewModel.detectedDialect.collectAsStateWithLifecycle()
     val vmState by viewModel.vmState.collectAsStateWithLifecycle()
     val ramHistory by viewModel.ramHistory.collectAsStateWithLifecycle()
     val compilePulseId by viewModel.compilePulseId.collectAsStateWithLifecycle()
@@ -107,9 +110,21 @@ fun AsmStudioApp(viewModel: AsmStudioViewModel) {
     val autocompleteHints by viewModel.autocompleteHints.collectAsStateWithLifecycle()
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val commentBreakpoints by viewModel.commentBreakpoints.collectAsStateWithLifecycle()
+    val syntaxIssues by viewModel.syntaxIssues.collectAsStateWithLifecycle()
+    val lspInspection by viewModel.lspInspection.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val performanceMetrics by viewModel.performanceMetrics.collectAsStateWithLifecycle()
+    val buildTarget by viewModel.buildTarget.collectAsStateWithLifecycle()
+    val pipelineResult by viewModel.pipelineResult.collectAsStateWithLifecycle()
+    val twoPassAnalysis by viewModel.twoPassAnalysis.collectAsStateWithLifecycle()
+    val linterFindings by viewModel.linterFindings.collectAsStateWithLifecycle()
+    val pmValidation by viewModel.pmValidation.collectAsStateWithLifecycle()
+    val thunkAdvice by viewModel.thunkAdvice.collectAsStateWithLifecycle()
+    val autoDocs by viewModel.autoDocs.collectAsStateWithLifecycle()
+    val telemetryReport by viewModel.telemetryReport.collectAsStateWithLifecycle()
+    val snapshotDiff by viewModel.snapshotDiff.collectAsStateWithLifecycle()
+    val testHarnessResults by viewModel.testHarnessResults.collectAsStateWithLifecycle()
 
     val isEs = settings.language == AppLanguage.ES
     val navController = rememberNavController()
@@ -180,27 +195,33 @@ fun AsmStudioApp(viewModel: AsmStudioViewModel) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
+                .pointerInput(settings.pinchToZoomEnabled) {
+                    if (!settings.pinchToZoomEnabled) return@pointerInput
                     awaitEachGesture {
                         var pinchStarted = false
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val pressedCount = event.changes.count { it.pressed }
-                            if (pressedCount >= 2) {
-                                val zoomChange = event.calculateZoom()
-                                if (!pinchStarted && kotlin.math.abs(zoomChange - 1f) > 0.01f) {
-                                    pinchStarted = true
-                                    isPinching = true
-                                }
-                                if (pinchStarted) {
-                                    liveZoomScale = (liveZoomScale * zoomChange).coerceIn(0.65f, 2.20f)
+                        try {
+                            do {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val pressedCount = event.changes.count { it.pressed }
+                                if (pressedCount >= 2) {
+                                    val zoomChange = event.calculateZoom()
+                                    if (!pinchStarted && kotlin.math.abs(zoomChange - 1f) > 0.01f) {
+                                        pinchStarted = true
+                                        isPinching = true
+                                    }
+                                    if (pinchStarted) {
+                                        liveZoomScale = (liveZoomScale * zoomChange).coerceIn(0.65f, 2.20f)
+                                        event.changes.forEach { if (it.pressed) it.consume() }
+                                    }
+                                } else if (pinchStarted) {
                                     event.changes.forEach { if (it.pressed) it.consume() }
                                 }
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            if (pinchStarted) {
+                                isPinching = false
+                                viewModel.updateZoomScale(liveZoomScale)
                             }
-                        } while (event.changes.any { it.pressed })
-                        if (pinchStarted) {
-                            isPinching = false
-                            viewModel.updateZoomScale(liveZoomScale)
                         }
                     }
                 }
@@ -224,7 +245,7 @@ fun AsmStudioApp(viewModel: AsmStudioViewModel) {
                 contentWindowInsets = WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
-                    if (!useRail) {
+                    if (!useRail && currentRoute != AsmRoutes.COMPILE_OUTPUT) {
                         NavigationBar(
                             containerColor = MaterialTheme.colorScheme.surface,
                             tonalElevation = 0.dp
@@ -262,7 +283,7 @@ fun AsmStudioApp(viewModel: AsmStudioViewModel) {
                         .padding(innerPadding)
                         .imePadding()
                 ) {
-                    if (useRail) {
+                    if (useRail && currentRoute != AsmRoutes.COMPILE_OUTPUT) {
                         NavigationRail(
                             containerColor = MaterialTheme.colorScheme.surface
                         ) {
@@ -304,21 +325,44 @@ fun AsmStudioApp(viewModel: AsmStudioViewModel) {
                                 autocompleteHints = autocompleteHints,
                                 searchState = searchState,
                                 commentBreakpoints = commentBreakpoints,
+                                syntaxIssues = syntaxIssues,
                                 snapshots = snapshots,
                                 settings = settings,
+                                lspInspection = lspInspection,
                                 onEditorValueChange = viewModel::onEditorValueChange,
                                 onSelectProject = viewModel::openProject,
                                 onCreateProject = viewModel::createNewProject,
+                                onLoadSampleProject = { sampleName, sampleCode ->
+                                    viewModel.createSampleProject(
+                                        name = sampleName,
+                                        arch = CpuArchitecture.X86_64,
+                                        description = if (isEs) "Práctica BIOS int 10h (Modo Real)" else "BIOS int 10h Real Mode demo",
+                                        sourceCode = sampleCode
+                                    )
+                                },
                                 onDeleteProject = viewModel::deleteProject,
-                                onImportFile = { importFilePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
+                                onImportFile = {
+                                    runCatching {
+                                        importFilePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
+                                    }.onFailure {
+                                        viewModel.reportError(if (isEs) "No hay selector de archivos disponible." else "No file picker available.")
+                                    }
+                                },
                                 onExportProject = { proj ->
                                     pendingExportProject = proj
-                                    exportFileCreator.launch(viewModel.buildExportAsmFilename(proj))
+                                    runCatching {
+                                        exportFileCreator.launch(viewModel.buildExportAsmFilename(proj))
+                                    }.onFailure {
+                                        pendingExportProject = null
+                                        viewModel.reportError(if (isEs) "No se pudo abrir el diálogo de exportación." else "Unable to open export dialog.")
+                                    }
                                 },
                                 onShareProject = { proj ->
                                     val title = if (isEs) "Compartir proyecto .asm" else "Share .asm project"
                                     viewModel.shareProject(proj, title) { shareIntent ->
-                                        runCatching { context.startActivity(shareIntent) }
+                                        runCatching { context.startActivity(shareIntent) }.onFailure {
+                                            viewModel.reportError(if (isEs) "No hay aplicación para compartir." else "No app available to share.")
+                                        }
                                     }
                                 },
                                 onChangeArchitecture = viewModel::changeActiveArchitecture,
@@ -326,12 +370,26 @@ fun AsmStudioApp(viewModel: AsmStudioViewModel) {
                                 onJumpToCommentBreakpoint = viewModel::jumpToCommentBreakpoint,
                                 onJumpToLine = viewModel::jumpToLine,
                                 onInsertCommentBreakpoint = viewModel::insertCommentBreakpointAtCursorLine,
-                                onCompile = { viewModel.compileActiveProgram(silent = false) },
-                                onRunOrPause = viewModel::runVm,
+                                onApplySyntaxFix = viewModel::applySyntaxFix,
+                                onApplyAllSyntaxFixes = viewModel::applyAllSimpleSyntaxFixes,
+                                onCompile = {
+                                    viewModel.compileActiveProgram(silent = false)
+                                    navController.navigate(AsmRoutes.COMPILE_OUTPUT) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onRunOrPause = {
+                                    viewModel.runVm()
+                                    navController.navigate(AsmRoutes.COMPILE_OUTPUT) {
+                                        launchSingleTop = true
+                                    }
+                                },
                                 onStep = viewModel::stepVm,
                                 onReset = viewModel::resetVm,
                                 onInsertSnippet = viewModel::insertAtCursor,
                                 onInsertSuggestion = viewModel::insertAutocompleteSuggestion,
+                                onTriggerAutocomplete = viewModel::triggerAutocomplete,
+                                onDismissAutocomplete = viewModel::dismissAutocomplete,
                                 onApplyTopAutocompleteOrTab = viewModel::applyTopAutocompleteOrTab,
                                 onToggleSearch = { viewModel.toggleSearchPanel() },
                                 onSearchQueryChange = viewModel::updateSearchQuery,
@@ -346,6 +404,46 @@ fun AsmStudioApp(viewModel: AsmStudioViewModel) {
                                 onFormatCode = viewModel::formatAssemblyColumns,
                                 onCreateSnapshot = viewModel::createSnapshot,
                                 onRestoreSnapshot = viewModel::restoreSnapshot
+                            )
+                        }
+
+                        composable(AsmRoutes.COMPILE_OUTPUT) {
+                            CompileOutputScreen(
+                                project = activeProject,
+                                compiledProgram = compiledProgram,
+                                detectedDialect = detectedDialect,
+                                vmState = vmState,
+                                syntaxIssues = syntaxIssues,
+                                compilePulseId = compilePulseId,
+                                isRunning = isRunning,
+                                settings = settings,
+                                onBackToEditor = {
+                                    if (!navController.popBackStack()) {
+                                        navigateTo(AsmRoutes.EDITOR)
+                                    }
+                                },
+                                onRecompile = { viewModel.compileActiveProgram(silent = false) },
+                                onRunOrPause = viewModel::runVm,
+                                onStep = viewModel::stepVm,
+                                onReset = viewModel::resetVm,
+                                onOpenDebugger = { navigateTo(AsmRoutes.DEBUGGER) },
+                                onJumpToEditorLine = viewModel::jumpToLine,
+                                onApplySyntaxFix = viewModel::applySyntaxFix,
+                                onApplyAllSyntaxFixes = viewModel::applyAllSimpleSyntaxFixes,
+                                buildTarget = buildTarget,
+                                pipelineResult = pipelineResult,
+                                twoPassAnalysis = twoPassAnalysis,
+                                linterFindings = linterFindings,
+                                pmValidation = pmValidation,
+                                thunkAdvice = thunkAdvice,
+                                autoDocs = autoDocs,
+                                telemetryReport = telemetryReport,
+                                snapshotDiff = snapshotDiff,
+                                testHarnessResults = testHarnessResults,
+                                onChangeBuildTarget = viewModel::setBuildTarget,
+                                onRunTestSuite = viewModel::runBiosTestSuite,
+                                onSubmitInput = viewModel::submitVmInput,
+                                onSendQuickKey = viewModel::sendVmKey
                             )
                         }
 
@@ -377,24 +475,39 @@ fun AsmStudioApp(viewModel: AsmStudioViewModel) {
                                 isSyncing = isSyncing,
                                 onApplyDiscipline = viewModel::applyDisciplineProfile,
                                 onUpdateSettings = viewModel::updateSettings,
-                                onPickLocalSyncFolder = { syncFolderPicker.launch(null) },
+                                onPickLocalSyncFolder = {
+                                    runCatching { syncFolderPicker.launch(null) }.onFailure {
+                                        viewModel.reportError(if (isEs) "Selector de carpetas no disponible." else "Folder picker unavailable.")
+                                    }
+                                },
                                 onClearSyncFolder = viewModel::clearLocalSyncFolder,
                                 onSyncNow = viewModel::syncWorkspaceNow,
                                 onExportActiveAsm = {
                                     activeProject?.let { proj ->
                                         pendingExportProject = proj
-                                        exportFileCreator.launch(viewModel.buildExportAsmFilename(proj))
+                                        runCatching {
+                                            exportFileCreator.launch(viewModel.buildExportAsmFilename(proj))
+                                        }.onFailure {
+                                            pendingExportProject = null
+                                            viewModel.reportError(if (isEs) "No se pudo abrir el diálogo de exportación." else "Unable to open export dialog.")
+                                        }
                                     }
                                 },
                                 onCreateProject = viewModel::createNewProject,
                                 onImportProject = {
-                                    importFilePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
+                                    runCatching {
+                                        importFilePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*"))
+                                    }.onFailure {
+                                        viewModel.reportError(if (isEs) "No hay selector de archivos disponible." else "No file picker available.")
+                                    }
                                 },
                                 onShareActiveProject = {
                                     activeProject?.let { proj ->
                                         val title = if (isEs) "Compartir proyecto .asm" else "Share .asm project"
                                         viewModel.shareProject(proj, title) { shareIntent ->
-                                            runCatching { context.startActivity(shareIntent) }
+                                            runCatching { context.startActivity(shareIntent) }.onFailure {
+                                                viewModel.reportError(if (isEs) "No hay aplicación para compartir." else "No app available to share.")
+                                            }
                                         }
                                     }
                                 },
@@ -419,7 +532,7 @@ fun AsmStudioApp(viewModel: AsmStudioViewModel) {
                         .align(Alignment.TopCenter)
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(top = 56.dp)
-                        .heightIn(min = 36.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("zoom_reset_pill")
                 ) {
                     Text(
